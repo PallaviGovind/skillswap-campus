@@ -1,5 +1,3 @@
-const test = require("node:test");
-const assert = require("node:assert");
 const findCircles = require("./findCircles");
 
 const person = (name, skillsOffered, skillsWanted) => ({ name, skillsOffered, skillsWanted });
@@ -9,17 +7,16 @@ const asha = person("asha", ["react"], ["figma"]);
 
 test("finds a three-way circle in teaching order", () => {
   const circles = findCircles(me, [asha, ben]);
-  assert.deepStrictEqual(
-    circles.map((c) => c.map((m) => [m.user.name, m.skill])),
-    [[["me", "java"], ["ben", "figma"], ["asha", "react"]]]
-  );
+  expect(circles.map((c) => c.map((m) => [m.user.name, m.skill]))).toEqual([
+    [["me", "java"], ["ben", "figma"], ["asha", "react"]],
+  ]);
 });
 
 test("finds nothing when the chain is broken", () => {
-  assert.deepStrictEqual(findCircles(me, [ben]), []);
-  assert.deepStrictEqual(findCircles(me, [ben, person("asha", ["react"], ["guitar"])]), []);
+  expect(findCircles(me, [ben])).toEqual([]);
+  expect(findCircles(me, [ben, person("asha", ["react"], ["guitar"])])).toEqual([]);
 });
 
 test("leaves out people who can swap with me directly", () => {
-  assert.deepStrictEqual(findCircles(me, [ben, person("asha", ["react"], ["figma", "java"])]), []);
+  expect(findCircles(me, [ben, person("asha", ["react"], ["figma", "java"])])).toEqual([]);
 });

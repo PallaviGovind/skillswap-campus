@@ -5,6 +5,7 @@ require("dotenv").config();
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const Circle = require("./models/Circle");
+const Rating = require("./models/Rating");
 const SwapRequest = require("./models/SwapRequest");
 const User = require("./models/User");
 
@@ -73,25 +74,44 @@ const people = [
     skillsOffered: ["react"],
     skillsWanted: ["figma"],
   },
+  // These two share no skill with the demo account, so they only show up in Browse
+  {
+    name: "Divya",
+    email: "divya@skillswap.example",
+    department: "Mathematics",
+    bio: "I like numbers more than microphones. Seminar season scares me.",
+    skillsOffered: ["statistics", "excel"],
+    skillsWanted: ["public speaking"],
+  },
+  {
+    name: "Farhan",
+    email: "farhan@skillswap.example",
+    department: "English",
+    bio: "I run the debate club. My club budget sheet is a mess.",
+    skillsOffered: ["public speaking", "content writing"],
+    skillsWanted: ["excel"],
+  },
 ];
 
 async function seed() {
   await mongoose.connect(process.env.MONGO_URI);
 
   const old = await User.find({ demo: true }).distinct("_id");
-  await SwapRequest.deleteMany({ $or: [{ from: { $in: old } }, { to: { $in: old } }] });
+  const byOldStudents = { $or: [{ from: { $in: old } }, { to: { $in: old } }] };
+  await SwapRequest.deleteMany(byOldStudents);
+  await Rating.deleteMany(byOldStudents);
   await Circle.deleteMany({ "members.user": { $in: old } });
   await User.deleteMany({ demo: true });
 
   // Public on purpose, the login page uses it too
-  const password = await bcrypt.hash("demo1234", 10);
-  const [demo, priya, asha, rahul, kabir, sara] = await User.create(
+  const password = await bcrypt.hash("demo123", 10);
+  const [demo, priya, asha, rahul, kabir, sara, arjun, meera, divya, farhan] = await User.create(
     people.map((p) => ({ ...p, password, demo: true }))
   );
 
   // One request in each state. Saved in order, so the one waiting for an answer is listed first.
   const message = "Hi! Would you like to swap skills?";
-  await SwapRequest.create(
+  const [withAsha] = await SwapRequest.create(
     [
       { from: demo, to: asha, offerSkill: "java", wantSkill: "react", message, status: "accepted" },
       { from: demo, to: rahul, offerSkill: "python", wantSkill: "guitar", message },
@@ -106,6 +126,33 @@ async function seed() {
     { ordered: true }
   );
 
+  // Asha rated the demo account. The demo account has not rated Asha yet, so a visitor can try it.
+  await Rating.create({
+    swap: withAsha,
+    from: asha,
+    to: demo,
+    stars: 5,
+    review: "Classes and objects finally make sense.",
+  });
+  await Rating.updateAverage(demo);
+
+  // Finished swaps between the others: who wrote it, about whom, what they swapped, stars, review
+  const reviews = [
+    [arjun, priya, "figma", "css", 5, "We turned my Figma screen into a real page."],
+    [rahul, priya, "guitar", "react", 4, "Clear React basics. We met twice a week."],
+    [kabir, asha, "photography", "html", 4, "Helped me build a page for my photos."],
+    [meera, kabir, "react", "photography", 4, "Good tips for photos in low light."],
+    [farhan, arjun, "content writing", "figma", 5, "I made my first poster in one evening."],
+    [divya, meera, "statistics", "react", 4, "Patient, and always had a small example ready."],
+    [divya, farhan, "excel", "public speaking", 5, "I gave my seminar without reading the slides."],
+    [farhan, divya, "public speaking", "excel", 4, "The club budget adds up now."],
+  ];
+  for (const [from, to, offerSkill, wantSkill, stars, review] of reviews) {
+    const swap = await SwapRequest.create({ from, to, offerSkill, wantSkill, status: "accepted" });
+    await Rating.create({ swap, from, to, stars, review });
+    await Rating.updateAverage(to);
+  }
+
   // Waiting for the demo account. Arjun and Meera complete a second circle, shown as a suggestion.
   await Circle.create({
     members: [
@@ -115,7 +162,7 @@ async function seed() {
     ],
   });
 
-  console.log(`Added ${people.length} sample students. Log in as ${demo.email} with password demo1234`);
+  console.log(`Added ${people.length} sample students. Log in as ${demo.email} with password demo123`);
 }
 
 seed()

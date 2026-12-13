@@ -1,19 +1,10 @@
 import { useEffect, useState } from "react";
-import api from "../api";
+import api, { errorText } from "../api";
+import CircleBoard from "./CircleBoard";
+import Empty from "./Empty";
+import Skeleton from "./Skeleton";
 
-function Chain({ members, user }) {
-  const label = (m) => (m.user._id === user._id ? "You" : m.user.name);
-  return members.map((m, i) => {
-    const next = members[(i + 1) % members.length];
-    return (
-      <p key={m.user._id}>
-        <b>{label(m)}</b> → {m.skill} → <b>{label(next)}</b>
-      </p>
-    );
-  });
-}
-
-export default function Circles({ user }) {
+export default function Circles({ user, notify, go }) {
   const [suggestions, setSuggestions] = useState(null);
   const [circles, setCircles] = useState(null);
   const [error, setError] = useState("");
@@ -24,69 +15,84 @@ export default function Circles({ user }) {
         setSuggestions(found.data);
         setCircles(mine.data.filter((c) => c.members.every((m) => m.user)));
       })
-      .catch(() => setError("Could not load circles"));
+      .catch((err) => setError(errorText(err)));
 
   useEffect(() => {
     load();
   }, []);
 
-  const act = async (request) => {
-    setError("");
+  // Sends the change, says how it went, then loads the circles again
+  const act = async (request, done) => {
     try {
-      await request();
+      await request;
+      notify(done);
     } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong");
+      notify(errorText(err), "error");
     }
     load();
   };
 
   const start = ({ members }) =>
-    act(() => api.post("/circles", { users: [members[1].user._id, members[2].user._id] }));
-  const respond = (id, status) => act(() => api.patch(`/circles/${id}`, { status }));
+    act(api.post("/circles", { users: [members[1].user._id, members[2].user._id] }), "Circle started");
+  const respond = (id, status) =>
+    act(api.patch(`/circles/${id}`, { status }), status === "accepted" ? "You joined the circle" : "Circle called off");
+
+  if (error) return <Empty title="Could not load your circles">{error}</Empty>;
 
   return (
-    <div>
-      <p>No direct swap? Three people can teach each other in a circle. Emails are shared once everyone accepts.</p>
-      {error && <p className="error" role="alert">{error}</p>}
+    <>
+      <h1>Skill circles</h1>
+      <p className="lead">
+        When two people can't swap, three can. Each person ties their string by accepting. Once the loop is closed,
+        everyone sees each other's email.
+      </p>
 
-      {!circles && !error && <p>Loading...</p>}
+      <div className="columns">
+        <section>
+          <h2>Suggested circles</h2>
+          {!suggestions && <Skeleton className="board" count={1} />}
+          {suggestions?.length === 0 && (
+            <Empty title="No new circles right now" action="Edit my skills" onAction={() => go("Profile")}>
+              Every skill you add makes a circle more likely.
+            </Empty>
+          )}
+          {suggestions?.map((s) => (
+            <CircleBoard key={s.members.map((m) => m.user._id).join()} members={s.members} user={user}>
+              <button onClick={() => start(s)}>Start circle</button>
+            </CircleBoard>
+          ))}
+        </section>
 
-      <h2>Suggested circles</h2>
-      {suggestions?.length === 0 && <p>No new circles right now. Adding more skills to your profile helps.</p>}
-      {suggestions?.map((s) => (
-        <div key={s.members.map((m) => m.user._id).join()} className="card">
-          <div><Chain members={s.members} user={user} /></div>
-          <button onClick={() => start(s)}>Start circle</button>
-        </div>
-      ))}
-
-      <h2>My circles</h2>
-      {circles?.length === 0 && <p>You are not in any circles yet.</p>}
-      {circles?.map((c) => {
-        const accepted = c.members.filter((m) => m.accepted).length;
-        const mine = c.members.find((m) => m.user._id === user._id);
-        return (
-          <div key={c._id} className={`card ${c.status}`}>
-            <div>
-              <Chain members={c.members} user={user} />
-              <span className="badge">
-                {c.status === "pending" ? `${accepted} of ${c.members.length} accepted` : c.status.toUpperCase()}
-              </span>
-              {c.status === "accepted" && c.members.filter((m) => m !== mine).map((m) => (
-                <p key={m.user._id}>📧 {m.user.name}: <b>{m.user.email}</b></p>
-              ))}
-            </div>
-            {c.status === "pending" && (
-              <div>
-                {!mine.accepted && <button onClick={() => respond(c._id, "accepted")}>Accept</button>}
-                <button className="danger" onClick={() => respond(c._id, "rejected")}>
-                  {mine.accepted ? "Cancel" : "Reject"}
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
+        <section>
+          <h2>My circles</h2>
+          {!circles && <Skeleton className="board" count={1} />}
+          {circles?.length === 0 && <Empty title="You are not in a circle yet">Circles you start or join show up here.</Empty>}
+          {circles?.map((c) => {
+            const accepted = c.members.filter((m) => m.accepted).length;
+            const mine = c.members.find((m) => m.user._id === user._id);
+            return (
+              <CircleBoard key={c._id} members={c.members} user={user}>
+                <p className={`status ${c.status}`} role="status">
+                  {c.status === "pending" && `${accepted} of ${c.members.length} accepted`}
+                  {c.status === "accepted" && "The loop is closed. Say hello:"}
+                  {c.status === "rejected" && "This circle was called off"}
+                </p>
+                {c.status === "accepted" && c.members.filter((m) => m !== mine).map((m) => (
+                  <p key={m.user._id}>{m.user.name}: <a href={`mailto:${m.user.email}`}>{m.user.email}</a></p>
+                ))}
+                {c.status === "pending" && (
+                  <div className="actions">
+                    {!mine.accepted && <button onClick={() => respond(c._id, "accepted")}>Accept</button>}
+                    <button className="secondary" onClick={() => respond(c._id, "rejected")}>
+                      {mine.accepted ? "Cancel" : "Reject"}
+                    </button>
+                  </div>
+                )}
+              </CircleBoard>
+            );
+          })}
+        </section>
+      </div>
+    </>
   );
 }

@@ -1,55 +1,74 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "./api";
 import AuthForm from "./components/AuthForm";
-import Profile from "./components/Profile";
-import Matches from "./components/Matches";
-import Requests from "./components/Requests";
+import Browse from "./components/Browse";
 import Circles from "./components/Circles";
+import Dashboard from "./components/Dashboard";
+import Matches from "./components/Matches";
+import Profile from "./components/Profile";
+import Requests from "./components/Requests";
+import ThemeButton from "./components/ThemeButton";
+import Toast from "./components/Toast";
 import "./App.css";
+
+// The tabs in the menu. Each name is also the component that draws the screen.
+const SCREENS = { Dashboard, Matches, Browse, Circles, Requests, Profile };
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [tab, setTab] = useState("matches");
+  const [tab, setTab] = useState("Dashboard");
+  const [toast, setToast] = useState(null); // the message at the bottom of the page
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem("token")));
 
+  // useCallback keeps these the same between renders, so the screens can use them inside useEffect
+  const notify = useCallback((text, type = "success") => setToast({ text, type, id: Date.now() }), []);
+  const closeToast = useCallback(() => setToast(null), []);
+
+  // Still logged in from last time? Then load my account.
   useEffect(() => {
     if (!localStorage.getItem("token")) return;
     api.get("/users/me")
       .then((res) => setUser(res.data))
-      .catch((err) => {
-        // Keep the session if the server is only temporarily unreachable
-        if ([401, 404].includes(err.response?.status)) localStorage.removeItem("token");
-      })
+      .catch(() => {}) // no server: show the welcome page, but keep the login for the next visit
       .finally(() => setLoading(false));
   }, []);
+
+  const go = (name) => {
+    setTab(name);
+    closeToast();
+    window.scrollTo(0, 0);
+  };
 
   const logout = () => {
     localStorage.removeItem("token");
     setUser(null);
+    go("Dashboard");
   };
 
-  if (loading) return <p className="container">Loading...</p>;
+  if (loading) return <p className="page" role="status">Loading</p>;
   if (!user) return <AuthForm onLogin={setUser} />;
 
+  const Screen = SCREENS[tab];
   return (
-    <div className="container">
+    <>
       <header>
-        <h1>🔄 SkillSwap Campus</h1>
-        <div>Hi, {user.name} <button onClick={logout}>Logout</button></div>
+        <div className="logo"><img src="/favicon.svg" alt="" width="28" height="28" /> SkillSwap Campus</div>
+        <nav>
+          {Object.keys(SCREENS).map((name) => (
+            <button key={name} aria-current={tab === name ? "page" : undefined} onClick={() => go(name)}>{name}</button>
+          ))}
+        </nav>
+        <div className="me">
+          <ThemeButton />
+          <span>{user.name}</span>
+          <button className="link" onClick={logout}>Log out</button>
+        </div>
       </header>
 
-      <nav>
-        {["matches", "circles", "requests", "profile"].map((t) => (
-          <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            {t.charAt(0).toUpperCase() + t.slice(1)}
-          </button>
-        ))}
-      </nav>
-
-      {tab === "matches" && <Matches user={user} />}
-      {tab === "circles" && <Circles user={user} />}
-      {tab === "requests" && <Requests user={user} />}
-      {tab === "profile" && <Profile user={user} onUpdate={setUser} />}
-    </div>
+      <main key={tab} className="page">
+        <Screen user={user} onUpdate={setUser} notify={notify} go={go} />
+      </main>
+      <Toast toast={toast} onClose={closeToast} />
+    </>
   );
 }

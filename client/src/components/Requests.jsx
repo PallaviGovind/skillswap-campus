@@ -1,60 +1,84 @@
 import { useEffect, useState } from "react";
-import api from "../api";
+import api, { errorText } from "../api";
+import Empty from "./Empty";
+import RateForm from "./RateForm";
+import Skeleton from "./Skeleton";
+import Stars from "./Stars";
 
-export default function Requests({ user }) {
+export default function Requests({ user, notify, go }) {
   const [requests, setRequests] = useState(null);
   const [error, setError] = useState("");
 
   const load = () =>
     api.get("/swaps")
-      .then((res) => setRequests(res.data))
-      .catch(() => setError("Could not load requests"));
+      .then((res) => setRequests(res.data.filter((r) => r.from && r.to))) // without deleted accounts
+      .catch((err) => setError(errorText(err)));
 
   useEffect(() => {
     load();
   }, []);
 
-  const respond = async (id, status) => {
-    setError("");
+  // Sends the change, says how it went, then loads the list again
+  const act = async (request, done) => {
     try {
-      await api.patch(`/swaps/${id}`, { status });
+      await request;
+      notify(done);
       load();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not update request");
+      notify(errorText(err), "error");
     }
   };
 
+  const respond = (id, status) => act(api.patch(`/swaps/${id}`, { status }), `Request ${status}`);
+  const rate = (id, rating) => act(api.post(`/swaps/${id}/rating`, rating), "Rating saved");
+
   return (
-    <div>
-      {error && <p className="error">{error}</p>}
-      {!requests && !error && <p>Loading...</p>}
-      {requests?.length === 0 && <p>No swap requests yet.</p>}
+    <>
+      <h1>Swap requests</h1>
+      <p className="lead">You see each other's email once a request is accepted. After the swap, rate each other.</p>
+
+      {error && <Empty title="Could not load your requests">{error}</Empty>}
+      {!requests && !error && <Skeleton className="request paper" count={3} />}
+      {requests?.length === 0 && (
+        <Empty title="No swap requests yet" action="See my matches" onAction={() => go("Matches")}>
+          Tear a tab off somebody's notice to send your first one.
+        </Empty>
+      )}
+
       {requests?.map((r) => {
-        if (!r.from || !r.to) return null;
         const incoming = r.to._id === user._id;
         const other = incoming ? r.from : r.to;
         return (
-          <div key={r._id} className={`card ${r.status}`}>
+          <article key={r._id} className="request paper">
             <div>
-              <h3>{incoming ? "📥 From" : "📤 To"} {other.name}</h3>
-              <p>
-                {incoming
-                  ? <>They teach you <b>{r.offerSkill}</b>, you teach them <b>{r.wantSkill}</b></>
-                  : <>You teach <b>{r.offerSkill}</b>, they teach you <b>{r.wantSkill}</b></>}
+              <h2>{incoming ? "From" : "To"} {other.name}</h2>
+              <p className={`status ${r.status}`}>
+                {r.status === "pending" && `Waiting for ${incoming ? "you" : other.name}`}
+                {r.status === "accepted" && "Accepted"}
+                {r.status === "rejected" && "Rejected"}
               </p>
-              {r.message && <p><i>"{r.message}"</i></p>}
-              <span className="badge">{r.status.toUpperCase()}</span>
-              {r.status === "accepted" && <p>📧 Contact: <b>{other.email}</b></p>}
+            </div>
+            <div className="slips">
+              <p>You learn <span>{incoming ? r.offerSkill : r.wantSkill}</span></p>
+              <p>You teach <span>{incoming ? r.wantSkill : r.offerSkill}</span></p>
+            </div>
+            <div>
+              {r.message && <p className="bio">{r.message}</p>}
+              {r.status === "accepted" && <p>Write to <a href={`mailto:${other.email}`}>{other.email}</a></p>}
             </div>
             {incoming && r.status === "pending" && (
-              <div>
+              <div className="actions">
                 <button onClick={() => respond(r._id, "accepted")}>Accept</button>
-                <button className="danger" onClick={() => respond(r._id, "rejected")}>Reject</button>
+                <button className="secondary" onClick={() => respond(r._id, "rejected")}>Reject</button>
               </div>
             )}
-          </div>
+            {r.status === "accepted" && !r.myStars && (
+              <RateForm name={other.name} onSend={(rating) => rate(r._id, rating)} />
+            )}
+            {r.myStars && <p className="rate">You gave {other.name} <Stars value={r.myStars} /></p>}
+          </article>
         );
       })}
-    </div>
+    </>
   );
 }
