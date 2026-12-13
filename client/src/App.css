@@ -1,0 +1,24 @@
+body { font-family: Arial, sans-serif; background: #eef2f7; margin: 0; }
+.container { max-width: 850px; margin: 30px auto; padding: 24px; background: #fff; border-radius: 12px; }
+.auth { max-width: 420px; text-align: center; }
+header { display: flex; justify-content: space-between; align-items: center; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+nav button { background: #e5e7eb; color: #111; }
+nav button.active { background: #4f46e5; color: #fff; }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.single label { font-weight: bold; font-size: 14px; }
+input, textarea { padding: 9px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+button { padding: 8px 14px; border: none; border-radius: 6px; background: #4f46e5; color: #fff; cursor: pointer; margin-left: 5px; }
+button:disabled { background: #9ca3af; cursor: default; }
+.form button { margin-left: 0; }
+.danger { background: #dc2626; }
+.secondary { background: #e5e7eb; color: #111; }
+.error { color: #dc2626; }
+.link { color: #4f46e5; background: none; font-size: 16px; margin: 16px 0; }
+.card { display: flex; justify-content: space-between; align-items: center; padding: 14px; border-radius: 10px; margin-bottom: 10px; border-left: 6px solid #9ca3af; background: #f9fafb; }
+.card h3 { margin: 0 0 6px; }
+.card p { margin: 4px 0; }
+.perfect, .accepted { border-color: #16a34a; background: #f0fdf4; }
+.partial, .pending { border-color: #f59e0b; background: #fffbeb; }
+.rejected { border-color: #dc2626; background: #fef2f2; }
+.badge { font-size: 12px; background: #e0e7ff; padding: 3px 8px; border-radius: 10px; }
