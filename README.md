@@ -228,7 +228,47 @@ All routes except register and login need an `Authorization: Bearer <token>` hea
 
 ## AI Development Experience (Code0)
 
-<!-- To fill in: 3 to 5 tasks done with the Code0 extension. For each one: the task, how Code0 helped, what I checked myself, and the outcome. -->
+I used the **CodeZero (Code0) VS Code extension** by Frigga Labs, with this repository connected, to understand, review and improve the code. Below are five tasks I did with it.
+
+### 1. Understanding the three-way skill circles and the frontend flow
+- **Task:** Asked Code0 to explain how `findCircles` finds three-way skill swaps, and how the React app is organised (`App.jsx`, `api.js`, `components/`).
+- **How Code0 helped:** It walked through the API routes (`/api/swaps`, `/api/circles`) and the frontend step by step: how `api.js` adds the token, how `App.jsx` switches between screens, and which component handles each tab.
+- **What I checked myself:** I opened `server/routes/circles.js` and `client/src/App.jsx` and followed the code line by line to match the explanation.
+- **Outcome:** I can now explain how a request travels from a button click to the database and back.
+
+![Code0: findCircles and frontend](docs/screenshots/code0-1-findcircles-and-frontend.png)
+
+### 2. Security review of the auth middleware
+- **Task:** Asked Code0 to review `server/middleware/auth.js` and the login code for security problems.
+- **How Code0 helped:** It confirmed the token signature is really checked with `jwt.verify` (not `jwt.decode`), that the server refuses to start without `JWT_SECRET`, and that errors go to the central error handler.
+- **What I checked myself:** I read `server/middleware/auth.js` and `server/index.js` to confirm these points.
+- **Outcome:** No critical issues found in the JWT handling.
+
+![Code0: security review](docs/screenshots/code0-2-security-review.png)
+
+### 3. How the axios interceptor attaches the JWT
+- **Task:** Asked Code0 to explain how `client/src/api.js` sends the login token with every request.
+- **How Code0 helped:** It explained that the interceptor reads the token from `localStorage` before each request and adds the `Authorization: Bearer <token>` header, and that a 401 response logs the user out.
+- **What I checked myself:** I logged in and checked the request headers in the browser's Network tab.
+- **Outcome:** I understand the full login flow from frontend to backend.
+
+![Code0: axios interceptor](docs/screenshots/code0-3-axios-interceptor.png)
+
+### 4. Improvement suggestion: preventing duplicate pending requests
+- **Task:** Asked Code0 to suggest one improvement for `server/routes/swaps.js`.
+- **How Code0 helped:** It pointed out that two requests sent at the same moment could both pass the `findOne` duplicate check, and suggested a MongoDB unique partial index on `{ from, to }` for pending requests, noting that the existing error handler already turns a duplicate-key error (11000) into a 409 response.
+- **What I checked myself:** I reviewed the suggestion against `server/models/SwapRequest.js` and `server/middleware/errorHandler.js`.
+- **Outcome:** Recorded as a planned improvement; not applied yet because existing duplicate data must be cleaned first.
+
+![Code0: duplicate requests](docs/screenshots/code0-4-duplicate-requests.png)
+
+### 5. Architecture overview
+- **Task:** Asked Code0 for an overview of the whole app, using sending a swap request as an example.
+- **How Code0 helped:** It traced the full path: the Matches tab, then `api.post("/swaps")`, then the `auth.js` token check, then the validations in `swaps.js`, then saving a `pending` SwapRequest, then the receiver accepting it.
+- **What I checked myself:** I tested this flow in the app with two accounts.
+- **Outcome:** I used this to prepare explanations for the interview.
+
+![Code0: architecture overview](docs/screenshots/code0-5-architecture-overview.png)
 
 ## Other AI tools
 
